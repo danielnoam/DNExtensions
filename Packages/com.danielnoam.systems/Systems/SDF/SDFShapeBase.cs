@@ -58,10 +58,12 @@ namespace DNExtensions.Systems.Shapes
             }
         }
 
+#if !UNITY_6000_7_OR_NEWER
         protected SDFShapeBase()
         {
             useLegacyMeshGeneration = false;
         }
+#endif
 
         public override Material material
         {
