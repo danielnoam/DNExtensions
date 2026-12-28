@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using DNExtensions.Utilities;
 using DNExtensions.Utilities.AutoGet;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.DualShock;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 
 namespace DNExtensions.Systems.ControllerRumble
