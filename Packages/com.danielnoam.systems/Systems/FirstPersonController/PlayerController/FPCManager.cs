@@ -19,11 +19,12 @@ namespace DNExtensions.Systems.FirstPersonController
         public enum LocomotionMode
         {
             Standard,
-            Momentum
+            Momentum,
+            Custom
         }
 
         [Header("Locomotion")]
-        [Tooltip("Which locomotion component the player uses, changing this swaps the component")]
+        [Tooltip("Which locomotion component the player uses, changing this swaps the component. Custom keeps your own FPCLocomotionBase component, which has to be added by hand")]
         [SerializeField] private LocomotionMode locomotionMode = LocomotionMode.Standard;
 
         [Header("References")]
@@ -58,6 +59,7 @@ namespace DNExtensions.Systems.FirstPersonController
 
         /// <summary>
         /// Swaps the locomotion component for the one matching the given mode, carrying the current velocity over.
+        /// Custom uses your own component, which has to be on the player already.
         /// </summary>
         public FPCLocomotionBase SetLocomotionMode(LocomotionMode mode)
         {
@@ -67,18 +69,20 @@ namespace DNExtensions.Systems.FirstPersonController
 
         private FPCLocomotionBase ApplyLocomotionMode()
         {
-            Type wantedType = GetLocomotionType(locomotionMode);
-            FPCLocomotionBase wantedLocomotion = null;
+            FPCLocomotionBase wantedLocomotion = FindWantedLocomotion();
+
+            if (!wantedLocomotion && locomotionMode == LocomotionMode.Custom)
+            {
+                Debug.LogError("Custom locomotion mode needs your own FPCLocomotionBase component on the player.", this);
+                return fpcLocomotion;
+            }
+
             Vector3 velocity = Vector3.zero;
             bool hasVelocityToCarry = false;
 
             foreach (FPCLocomotionBase locomotion in GetComponents<FPCLocomotionBase>())
             {
-                if (!wantedLocomotion && locomotion.GetType() == wantedType)
-                {
-                    wantedLocomotion = locomotion;
-                    continue;
-                }
+                if (locomotion == wantedLocomotion) continue;
 
                 velocity = locomotion.Velocity;
                 hasVelocityToCarry = true;
@@ -88,7 +92,7 @@ namespace DNExtensions.Systems.FirstPersonController
 
             if (!wantedLocomotion)
             {
-                wantedLocomotion = (FPCLocomotionBase)gameObject.AddComponent(wantedType);
+                wantedLocomotion = (FPCLocomotionBase)gameObject.AddComponent(GetLocomotionType(locomotionMode));
             }
 
             if (hasVelocityToCarry)
@@ -105,9 +109,29 @@ namespace DNExtensions.Systems.FirstPersonController
 
         private bool IsLocomotionModeApplied()
         {
-            FPCLocomotionBase[] locomotions = GetComponents<FPCLocomotionBase>();
+            FPCLocomotionBase wantedLocomotion = FindWantedLocomotion();
 
-            return locomotions.Length == 1 && locomotions[0] == fpcLocomotion && fpcLocomotion.GetType() == GetLocomotionType(locomotionMode);
+            // Until a custom component is added there is nothing to swap to, so the current one stays.
+            if (!wantedLocomotion) return locomotionMode == LocomotionMode.Custom;
+
+            return wantedLocomotion == fpcLocomotion && GetComponents<FPCLocomotionBase>().Length == 1;
+        }
+
+        private FPCLocomotionBase FindWantedLocomotion()
+        {
+            foreach (FPCLocomotionBase locomotion in GetComponents<FPCLocomotionBase>())
+            {
+                if (IsWantedType(locomotion.GetType())) return locomotion;
+            }
+
+            return null;
+        }
+
+        private bool IsWantedType(Type type)
+        {
+            if (locomotionMode != LocomotionMode.Custom) return type == GetLocomotionType(locomotionMode);
+
+            return type != typeof(FPCStandardLocomotion) && type != typeof(FPCMomentumLocomotion);
         }
 
         private static Type GetLocomotionType(LocomotionMode mode)
