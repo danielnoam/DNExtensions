@@ -173,6 +173,18 @@ namespace DNExtensions.Systems.FirstPersonController
         }
 
         /// <summary>
+        /// Turns the player to look this way at once, such as after moving them somewhere else. Turning the transform
+        /// itself has no effect, because the look input sets it again every frame.
+        /// </summary>
+        public void SetRotation(float panAngle, float tiltAngle = 0f)
+        {
+            _targetPanAngle = _currentPanAngle = panAngle;
+            _targetTiltAngle = _currentTiltAngle = Mathf.Clamp(tiltAngle, verticalAxisRange.x, verticalAxisRange.y);
+            _rotationVelocity = Vector2.zero;
+            UpdateHeadRotation();
+        }
+
+        /// <summary>
         /// Gets the horizontal movement direction based on the current camera pan angle.
         /// </summary>
         public Vector3 GetMovementDirection()
