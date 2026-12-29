@@ -1,5 +1,7 @@
+using System;
 using DNExtensions.Utilities;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace DNExtensions.Systems.AudioLibrary
 {
@@ -37,6 +39,9 @@ namespace DNExtensions.Systems.AudioLibrary
     {
         [Tooltip("The list of clips to pick from. One will be chosen at random each time the sound plays.")]
         public AudioClip[] clips;
+
+        [Tooltip("Never pick the same clip twice in a row, if there is more than one.")]
+        public bool avoidRepeats;
 
         [Tooltip("The randomized volume range.")]
         [MinMaxRange(0f, 1f)] public RangedFloat volume = new RangedFloat(1, 1);
@@ -83,6 +88,8 @@ namespace DNExtensions.Systems.AudioLibrary
         [Tooltip("The rolloff curve type.")]
         public AudioRolloffMode rolloffMode = AudioRolloffMode.Logarithmic;
 
+        [NonSerialized] private int _lastClip = -1;
+
         /// <summary>
         /// Returns an AudioSettings instance with a randomly selected clip and randomized volume/pitch values.
         /// </summary>
@@ -90,7 +97,7 @@ namespace DNExtensions.Systems.AudioLibrary
         {
             return new AudioSettings
             {
-                clip = clips.Length > 0 ? clips[Random.Range(0, clips.Length)] : null,
+                clip = PickClip(),
                 volume = volume.RandomValue,
                 pitch = pitch.RandomValue,
                 stereoPan = stereoPan,
@@ -107,6 +114,16 @@ namespace DNExtensions.Systems.AudioLibrary
                 minDistance = minDistance,
                 maxDistance = maxDistance
             };
+        }
+
+        private AudioClip PickClip()
+        {
+            if (clips.Length == 0) return null;
+
+            int index = Random.Range(0, clips.Length);
+            if (avoidRepeats && clips.Length > 1 && index == _lastClip) index = (index + Random.Range(1, clips.Length)) % clips.Length;
+            _lastClip = index;
+            return clips[index];
         }
     }
 }

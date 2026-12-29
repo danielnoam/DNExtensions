@@ -6,6 +6,9 @@
 - Build Tool: GitHub releases can go to a separate repository, such as a public releases-only one for a private project. The release tags that repository's default branch, and the version tag is pushed to origin at the built commit.
 - First person controller: a Custom locomotion mode on `FpcManager` that keeps your own `FPCLocomotionBase` component. The other modes still swap in their own.
 - First person controller: `FPCCamera.SetRotation` turns the player at once, for respawns and teleports.
+- Effect library: `EffectLibrary.Play("ID", position, direction, strength)` plays effect prefabs by ID from the object pool, set up like the audio library.
+- Audio library: `PlayFollowing` keeps a sound at a moving Transform, `Stop` ends every sound with an ID before its clip is over, and the play calls take a volume multiplier.
+- Audio profiles: `avoidRepeats` never picks the same clip twice in a row. Off by default.
 
 ### Fixed
 - SDF shapes compile on Unity 6.7, which removed `Graphic.useLegacyMeshGeneration`.
