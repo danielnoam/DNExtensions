@@ -170,7 +170,7 @@ The largest and most opinionated package: whole subsystems rather than individua
 
 - **Audio** — audio library, tracks, and mixer track control.
 - **Player** — a first person controller with movement, camera, interaction and pickup.
-- **Gameplay** — object pooling, scheduling, grid, radar, radial menu, damage numbers, springs for smooth motion, SDF shapes.
+- **Gameplay** — object pooling, an effect library that plays pooled effects by ID, scheduling, grid, radar, radial menu, damage numbers, springs for smooth motion, SDF shapes.
 - **UI and feedback** — menu system with animated screen transitions, controller rumble, mobile haptics.
 - **Data** — ScriptableObject-backed events, audio events and typed value assets.
 - **Visuals** — a fullscreen VFX and transition stack, plus the shader and effect assets it drives.

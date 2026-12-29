@@ -21,7 +21,16 @@ namespace DNExtensions.Systems.AudioLibrary
         private readonly Dictionary<string, AudioData> _audioCache = new();
         private readonly Dictionary<string, AudioSource> _activeLoopSources = new();
         private readonly Queue<AudioSource> _pool = new();
+        private readonly Dictionary<AudioSource, OneShot> _activeOneShots = new();
+        private readonly Dictionary<AudioSource, Transform> _followedTargets = new();
+        private readonly List<AudioSource> _sourcesToStop = new();
         private int _totalCreatedSources;
+
+        private struct OneShot
+        {
+            public string ID;
+            public Coroutine ReturnRoutine;
+        }
 
         private struct AudioData
         {
@@ -38,6 +47,14 @@ namespace DNExtensions.Systems.AudioLibrary
             }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+        }
+
+        private void LateUpdate()
+        {
+            foreach (var (source, target) in _followedTargets)
+            {
+                if (target) source.transform.position = target.position;
+            }
         }
 
 
@@ -142,7 +159,7 @@ namespace DNExtensions.Systems.AudioLibrary
             return source.clip;
         }
 
-        private void SetupAndPlay(string id, AudioSource source, AudioData data, Vector3 pos, bool usePos, float pitchMultiplier = 1f)
+        private void SetupAndPlay(string id, AudioSource source, AudioData data, Vector3 pos, bool usePos, float pitchMultiplier = 1f, float volumeMultiplier = 1f, Transform followTarget = null)
         {
             if (!source) return;
             
@@ -155,6 +172,8 @@ namespace DNExtensions.Systems.AudioLibrary
             }
 
             source.pitch *= pitchMultiplier;
+            source.volume *= volumeMultiplier;
+            if (followTarget) _followedTargets[source] = followTarget;
 
             if (source.loop)
             {
@@ -170,7 +189,30 @@ namespace DNExtensions.Systems.AudioLibrary
 
             if (!source.loop)
             {
-                StartCoroutine(AutoReturnRoutine(source, source.clip.length / Mathf.Max(0.01f, Mathf.Abs(source.pitch)), id));
+                _activeOneShots[source] = new OneShot
+                {
+                    ID = id,
+                    ReturnRoutine = StartCoroutine(AutoReturnRoutine(source, source.clip.length / Mathf.Max(0.01f, Mathf.Abs(source.pitch)), id))
+                };
+            }
+        }
+
+        private void StopOneShots(string id, float fadeOutTime)
+        {
+            _sourcesToStop.Clear();
+            foreach (var (source, oneShot) in _activeOneShots)
+            {
+                if (oneShot.ID == id) _sourcesToStop.Add(source);
+            }
+
+            foreach (AudioSource source in _sourcesToStop)
+            {
+                // The source goes back now, so the return that was planned for the end of the clip must not happen
+                StopCoroutine(_activeOneShots[source].ReturnRoutine);
+                _activeOneShots.Remove(source);
+
+                if (fadeOutTime > 0f) StartCoroutine(FadeOut(source, fadeOutTime));
+                else ReturnSourceToPool(source);
             }
         }
 
@@ -204,6 +246,8 @@ namespace DNExtensions.Systems.AudioLibrary
 
         private void ReturnSourceToPool(AudioSource source)
         {
+            _activeOneShots.Remove(source);
+            _followedTargets.Remove(source);
             source.Stop();
             source.gameObject.SetActive(false);
             _pool.Enqueue(source);
@@ -252,12 +296,13 @@ namespace DNExtensions.Systems.AudioLibrary
         /// </summary>
         /// <param name="audioID"></param>
         /// <param name="pitchMultiplier">Scales the profile's pitch for this play only, e.g. to raise it per combo step.</param>
-        public static void Play(string audioID, float pitchMultiplier = 1f)
+        /// <param name="volumeMultiplier">Scales the profile's volume for this play only, e.g. by how hard a hit was.</param>
+        public static void Play(string audioID, float pitchMultiplier = 1f, float volumeMultiplier = 1f)
         {
             if (!Instance || !Instance.TryGetAudioData(audioID, out var data)) return;
 
             AudioSource source = Instance.GetSourceFromPool();
-            Instance.SetupAndPlay(audioID, source, data, Vector3.zero, false, pitchMultiplier);
+            Instance.SetupAndPlay(audioID, source, data, Vector3.zero, false, pitchMultiplier, volumeMultiplier);
         }
 
 
@@ -268,12 +313,13 @@ namespace DNExtensions.Systems.AudioLibrary
         /// <param name="audioID"></param>
         /// <param name="position"></param>
         /// <param name="pitchMultiplier">Scales the profile's pitch for this play only.</param>
-        public static void PlayAtPosition(string audioID, Vector3 position, float pitchMultiplier = 1f)
+        /// <param name="volumeMultiplier">Scales the profile's volume for this play only, e.g. by how hard a hit was.</param>
+        public static void PlayAtPosition(string audioID, Vector3 position, float pitchMultiplier = 1f, float volumeMultiplier = 1f)
         {
             if (!Instance || !Instance.TryGetAudioData(audioID, out var data)) return;
 
             AudioSource source = Instance.GetSourceFromPool();
-            Instance.SetupAndPlay(audioID, source, data, position, true, pitchMultiplier);
+            Instance.SetupAndPlay(audioID, source, data, position, true, pitchMultiplier, volumeMultiplier);
         }
 
 
@@ -284,12 +330,29 @@ namespace DNExtensions.Systems.AudioLibrary
         /// <param name="audioID"></param>
         /// <param name="target"></param>
         /// <param name="pitchMultiplier">Scales the profile's pitch for this play only.</param>
-        public static void PlayAtPosition(string audioID, Transform target, float pitchMultiplier = 1f)
+        /// <param name="volumeMultiplier">Scales the profile's volume for this play only, e.g. by how hard a hit was.</param>
+        public static void PlayAtPosition(string audioID, Transform target, float pitchMultiplier = 1f, float volumeMultiplier = 1f)
         {
             if (!Instance || !Instance.TryGetAudioData(audioID, out var data)) return;
 
             AudioSource source = Instance.GetSourceFromPool();
-            Instance.SetupAndPlay(audioID, source, data, target.position, true, pitchMultiplier);
+            Instance.SetupAndPlay(audioID, source, data, target.position, true, pitchMultiplier, volumeMultiplier);
+        }
+
+        /// <summary>
+        /// Plays an audio clip or profile based on the provided ID, and keeps it at the target Transform while it plays.
+        /// If the target is destroyed, the sound plays on where it was last.
+        /// </summary>
+        /// <param name="audioID"></param>
+        /// <param name="target"></param>
+        /// <param name="pitchMultiplier">Scales the profile's pitch for this play only.</param>
+        /// <param name="volumeMultiplier">Scales the profile's volume for this play only, e.g. by how hard a hit was.</param>
+        public static void PlayFollowing(string audioID, Transform target, float pitchMultiplier = 1f, float volumeMultiplier = 1f)
+        {
+            if (!Instance || !Instance.TryGetAudioData(audioID, out var data)) return;
+
+            AudioSource source = Instance.GetSourceFromPool();
+            Instance.SetupAndPlay(audioID, source, data, target.position, true, pitchMultiplier, volumeMultiplier, target);
         }
 
         /// <summary>
@@ -327,6 +390,20 @@ namespace DNExtensions.Systems.AudioLibrary
                     Instance.ReturnSourceToPool(source);
                 }
             }
+        }
+
+        /// <summary>
+        /// Stops every sound that is playing with the given ID, looping or not.
+        /// Sounds played on your own AudioSource are not affected.
+        /// </summary>
+        /// <param name="id"></param>
+        /// <param name="fadeOutTime"> If greater than 0, the sounds will fade out over the specified time.</param>
+        public static void Stop(string id, float fadeOutTime = 0f)
+        {
+            if (!Instance) return;
+
+            StopLoop(id, fadeOutTime);
+            Instance.StopOneShots(id, fadeOutTime);
         }
 
         /// <summary>
